@@ -16,10 +16,10 @@ import (
 )
 
 var (
-	mu      sync.Mutex
-	current net.Listener
-	device  *vpn.Device
-	logs    []string
+	mu       sync.Mutex
+	current  net.Listener
+	device   *vpn.Device
+	logs     []string
 	logLimit = 400
 )
 
