@@ -54,7 +54,7 @@ jobs:
           go mod tidy
           export PATH="$(go env GOPATH)/bin:$PATH"
           mkdir -p android/app/libs
-          gomobile bind -target=android/arm64,android/arm,android/amd64 -androidapi 21 -javapkg=io.github.heryuqr.slowdns -o android/app/libs/slowdns.aar ./mobile
+          gomobile bind -target=android/arm64,android/amd64 -androidapi 21 -javapkg=io.github.heryuqr.slowdns -o android/app/libs/slowdns.aar ./mobile
           unzip -l android/app/libs/slowdns.aar | head -30
           mkdir -p /tmp/aar && unzip -o -q android/app/libs/slowdns.aar classes.jar -d /tmp/aar
           javap -classpath /tmp/aar/classes.jar io.github.heryuqr.slowdns.mobile.Mobile | head -30

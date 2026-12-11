@@ -3,6 +3,7 @@ package io.github.heryuqr.slowdns;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.VpnService;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -16,14 +17,15 @@ import io.github.heryuqr.slowdns.mobile.Mobile;
 
 public class MainActivity extends Activity {
 
-    private EditText resolverInput;
+    private static final int REQUEST_VPN = 1001;
+
+    private EditText serverInput;
     private EditText zoneInput;
     private EditText passwordInput;
-    private EditText listenInput;
+    private EditText dnsInput;
     private TextView statusView;
     private TextView logView;
-    private View startButton;
-    private View stopButton;
+    private View connectButton;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() {
@@ -39,37 +41,33 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        resolverInput = findViewById(R.id.resolver);
+        serverInput = findViewById(R.id.server);
         zoneInput = findViewById(R.id.zone);
         passwordInput = findViewById(R.id.password);
-        listenInput = findViewById(R.id.listen);
+        dnsInput = findViewById(R.id.dns);
         statusView = findViewById(R.id.status);
         logView = findViewById(R.id.log);
-        startButton = findViewById(R.id.start);
-        stopButton = findViewById(R.id.stop);
+        connectButton = findViewById(R.id.connect);
 
         logView.setMovementMethod(new ScrollingMovementMethod());
 
         SharedPreferences p = getPreferences(MODE_PRIVATE);
-        resolverInput.setText(p.getString("resolver", ""));
+        serverInput.setText(p.getString("resolver", ""));
         zoneInput.setText(p.getString("zone", ""));
         passwordInput.setText(p.getString("password", ""));
-        listenInput.setText(p.getString("listen", "127.0.0.1:1080"));
+        dnsInput.setText(p.getString("dns", "1.1.1.1:53"));
 
-        startButton.setOnClickListener(new View.OnClickListener() {
+        connectButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                startTunnel();
-            }
-        });
-        stopButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                stopTunnel();
+                if (TunnelService.isRunning()) {
+                    stopTunnel();
+                } else {
+                    requestStart();
+                }
             }
         });
 
-        statusView.setText(getString(R.string.status_stopped));
         refresh();
     }
 
@@ -85,39 +83,71 @@ public class MainActivity extends Activity {
         handler.removeCallbacks(tick);
     }
 
-    private void startTunnel() {
-        String resolver = resolverInput.getText().toString().trim();
+    private void requestStart() {
+        String server = serverInput.getText().toString().trim();
         String zone = zoneInput.getText().toString().trim();
         String password = passwordInput.getText().toString();
-        String listen = listenInput.getText().toString().trim();
-        if (resolver.isEmpty() || zone.isEmpty() || password.isEmpty()) {
+        String dns = dnsInput.getText().toString().trim();
+        if (server.isEmpty() || zone.isEmpty() || password.isEmpty()) {
             Toast.makeText(this, R.string.error_fields, Toast.LENGTH_LONG).show();
             return;
         }
-        if (listen.isEmpty()) {
-            listen = "127.0.0.1:1080";
+        if (dns.isEmpty()) {
+            dns = "1.1.1.1:53";
+            dnsInput.setText(dns);
+        }
+        if (!server.contains(":")) {
+            server = server + ":53";
+            serverInput.setText(server);
+        }
+        if (!dns.contains(":")) {
+            dns = dns + ":53";
+            dnsInput.setText(dns);
         }
 
         SharedPreferences.Editor e = getPreferences(MODE_PRIVATE).edit();
-        e.putString("resolver", resolver);
+        e.putString("resolver", server);
         e.putString("zone", zone);
         e.putString("password", password);
-        e.putString("listen", listen);
+        e.putString("dns", dns);
         e.apply();
 
+        Intent prep = VpnService.prepare(this);
+        if (prep != null) {
+            startActivityForResult(prep, REQUEST_VPN);
+            return;
+        }
+        startTunnel();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_VPN) {
+            return;
+        }
+        if (resultCode == RESULT_OK) {
+            startTunnel();
+        } else {
+            Toast.makeText(this, R.string.error_vpn_permission, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void startTunnel() {
+        SharedPreferences p = getPreferences(MODE_PRIVATE);
         Intent i = new Intent(this, TunnelService.class);
         i.setAction(TunnelService.ACTION_START);
-        i.putExtra(TunnelService.EXTRA_RESOLVER, resolver);
-        i.putExtra(TunnelService.EXTRA_ZONE, zone);
-        i.putExtra(TunnelService.EXTRA_PASSWORD, password);
-        i.putExtra(TunnelService.EXTRA_LISTEN, listen);
+        i.putExtra(TunnelService.EXTRA_RESOLVER, p.getString("resolver", ""));
+        i.putExtra(TunnelService.EXTRA_ZONE, p.getString("zone", ""));
+        i.putExtra(TunnelService.EXTRA_PASSWORD, p.getString("password", ""));
+        i.putExtra(TunnelService.EXTRA_DNS, p.getString("dns", "1.1.1.1:53"));
         startServiceCompat(i);
         handler.postDelayed(new Runnable() {
             @Override
             public void run() {
                 refresh();
             }
-        }, 500);
+        }, 700);
     }
 
     private void stopTunnel() {
@@ -143,12 +173,14 @@ public class MainActivity extends Activity {
     private void refresh() {
         boolean running = TunnelService.isRunning();
         if (running) {
-            statusView.setText(getString(R.string.status_running, TunnelService.listenAddr));
+            statusView.setText(getString(R.string.status_running, TunnelService.dnsTarget));
+            connectButton.setBackgroundResource(R.drawable.button_stop);
+            ((TextView) connectButton).setText(R.string.disconnect);
         } else {
-            statusView.setText(getString(R.string.status_stopped));
+            statusView.setText(R.string.status_stopped);
+            connectButton.setBackgroundResource(R.drawable.button);
+            ((TextView) connectButton).setText(R.string.connect);
         }
-        startButton.setEnabled(!running);
-        stopButton.setEnabled(running);
         String log;
         try {
             log = Mobile.log();
