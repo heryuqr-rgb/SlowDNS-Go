@@ -73,7 +73,7 @@ public class TunnelService extends VpnService {
         return START_NOT_STICKY;
     }
 
-    private void startTunnel(String resolver, String zone, String password, String dns) {
+    private void startTunnel(String resolver, String zone, String password, String dns) throws Exception {
         Builder builder = new Builder();
         builder.setSession("SlowDNS");
         builder.setMtu(MTU);
