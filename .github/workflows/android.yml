@@ -50,6 +50,8 @@ jobs:
           set -euo pipefail
           go install golang.org/x/mobile/cmd/gomobile@latest
           go install golang.org/x/mobile/cmd/gobind@latest
+          go get -tool golang.org/x/mobile/cmd/gobind@latest
+          go mod tidy
           export PATH="$(go env GOPATH)/bin:$PATH"
           mkdir -p android/app/libs
           gomobile bind -target=android/arm64,android/arm,android/amd64 -androidapi 21 -javapkg=io.github.heryuqr.slowdns -o android/app/libs/slowdns.aar ./mobile
