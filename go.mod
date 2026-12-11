@@ -2,7 +2,10 @@ module slowdns
 
 go 1.27.1
 
-require gvisor.dev/gvisor v0.0.0-20261010064756-cd110d9dec04
+require (
+	golang.org/x/crypto v0.61.0
+	gvisor.dev/gvisor v0.0.0-20261010064756-cd110d9dec04
+)
 
 require (
 	github.com/google/btree v1.1.2 // indirect

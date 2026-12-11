@@ -6,12 +6,15 @@ package vpn
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
+	"golang.org/x/crypto/ssh"
 	"gvisor.dev/gvisor/pkg/tcpip"
 	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
 	"gvisor.dev/gvisor/pkg/tcpip/header"
@@ -35,6 +38,21 @@ type Config struct {
 	DNS string
 	// Tunnel is the base client config. Target is replaced per connection.
 	Tunnel dnstun.ClientConfig
+	// SSH logs in to an SSH server through the tunnel. When User is empty
+	// the device keeps the old mode: one tunnel stream per phone connection.
+	SSH SSHConfig
+}
+
+// SSHConfig is the SSH login used through the tunnel.
+type SSHConfig struct {
+	// Addr is the SSH server host:port, reached through the DNS tunnel.
+	Addr string
+	// User is the SSH account name.
+	User string
+	// Password is used for SSH password login.
+	Password string
+	// PrivateKey is an OpenSSH or PEM private key. It may be empty.
+	PrivateKey string
 }
 
 // Device is a running tun-to-tunnel bridge.
@@ -45,6 +63,8 @@ type Device struct {
 	mu      sync.Mutex
 	conns   map[net.Conn]struct{}
 	closing bool
+	ssh     *ssh.Client
+	sshRaw  net.Conn
 }
 
 // Start connects the tun file descriptor to the DNS tunnel.
@@ -65,8 +85,27 @@ func Start(cfg Config) (*Device, error) {
 		cfg.Tunnel.Logf = func(string, ...any) {}
 	}
 
+	var sshClient *ssh.Client
+	var sshRaw net.Conn
+	var err error
+	if cfg.SSH.User != "" {
+		if _, _, err := net.SplitHostPort(cfg.SSH.Addr); err != nil {
+			return nil, errors.New("vpn: SSH address must be host:port")
+		}
+		sshClient, sshRaw, err = loginSSH(cfg)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	linkEP, err := fdbased.New(&fdbased.Options{FDs: []int{cfg.TunFD}, MTU: uint32(cfg.MTU)})
 	if err != nil {
+		if sshClient != nil {
+			sshClient.Close()
+		}
+		if sshRaw != nil {
+			sshRaw.Close()
+		}
 		return nil, err
 	}
 	s := stack.New(stack.Options{
@@ -74,10 +113,12 @@ func Start(cfg Config) (*Device, error) {
 		TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol, udp.NewProtocol},
 	})
 	d := &Device{
-		cfg:   cfg,
-		stack: s,
-		logf:  cfg.Tunnel.Logf,
-		conns: make(map[net.Conn]struct{}),
+		cfg:    cfg,
+		stack:  s,
+		logf:   cfg.Tunnel.Logf,
+		conns:  make(map[net.Conn]struct{}),
+		ssh:    sshClient,
+		sshRaw: sshRaw,
 	}
 	nicID := s.NextNICID()
 
@@ -125,6 +166,12 @@ func (d *Device) Close() error {
 	for _, c := range conns {
 		c.Close()
 	}
+	if d.ssh != nil {
+		d.ssh.Close()
+	}
+	if d.sshRaw != nil {
+		d.sshRaw.Close()
+	}
 	if d.stack != nil {
 		d.stack.Close()
 	}
@@ -133,9 +180,15 @@ func (d *Device) Close() error {
 }
 
 func (d *Device) dial(target string) (net.Conn, error) {
-	cfg := d.cfg.Tunnel
-	cfg.Target = target
-	conn, err := dnstun.Dial(cfg)
+	var conn net.Conn
+	var err error
+	if d.ssh != nil {
+		conn, err = d.ssh.Dial("tcp", target)
+	} else {
+		cfg := d.cfg.Tunnel
+		cfg.Target = target
+		conn, err = dnstun.Dial(cfg)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -244,6 +297,63 @@ func exchange(c net.Conn, query []byte) ([]byte, error) {
 		return nil, err
 	}
 	return resp, nil
+}
+
+// loginSSH opens one tunnel stream to the SSH server, runs the SSH handshake,
+// and returns a client that carries all phone connections.
+func loginSSH(cfg Config) (*ssh.Client, net.Conn, error) {
+	dialCfg := cfg.Tunnel
+	dialCfg.Target = cfg.SSH.Addr
+	raw, err := dnstun.Dial(dialCfg)
+	if err != nil {
+		return nil, nil, fmt.Errorf("vpn: SSH connect: %w", err)
+	}
+	auth, err := sshAuth(cfg.SSH)
+	if err != nil {
+		raw.Close()
+		return nil, nil, err
+	}
+
+	var hostKey string
+	sshCfg := &ssh.ClientConfig{
+		User: cfg.SSH.User,
+		Auth: auth,
+		HostKeyCallback: func(host string, remote net.Addr, key ssh.PublicKey) error {
+			hostKey = ssh.FingerprintSHA256(key)
+			return nil
+		},
+	}
+
+	_ = raw.SetDeadline(time.Now().Add(3 * time.Minute))
+	conn, chans, reqs, err := ssh.NewClientConn(raw, cfg.SSH.Addr, sshCfg)
+	_ = raw.SetDeadline(time.Time{})
+	if err != nil {
+		raw.Close()
+		return nil, nil, fmt.Errorf("vpn: SSH login %s@%s: %w", cfg.SSH.User, cfg.SSH.Addr, err)
+	}
+	cfg.Tunnel.Logf("SSH login %s@%s ok, host key %s", cfg.SSH.User, cfg.SSH.Addr, hostKey)
+	return ssh.NewClient(conn, chans, reqs), raw, nil
+}
+
+func sshAuth(cfg SSHConfig) ([]ssh.AuthMethod, error) {
+	var methods []ssh.AuthMethod
+	if key := strings.TrimSpace(cfg.PrivateKey); key != "" {
+		signer, err := ssh.ParsePrivateKey([]byte(key))
+		if err != nil && cfg.Password != "" {
+			signer, err = ssh.ParsePrivateKeyWithPassphrase([]byte(key), []byte(cfg.Password))
+		}
+		if err != nil {
+			return nil, fmt.Errorf("vpn: SSH private key: %w", err)
+		}
+		methods = append(methods, ssh.PublicKeys(signer))
+	}
+	if cfg.Password != "" {
+		methods = append(methods, ssh.Password(cfg.Password))
+	}
+	if len(methods) == 0 {
+		return nil, errors.New("vpn: SSH needs a password or a private key")
+	}
+	return methods, nil
 }
 
 func pipe(a net.Conn, b net.Conn) {
