@@ -26,17 +26,24 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@v3
-
       - name: Android NDK
         run: |
           set -euo pipefail
+          echo "ANDROID_HOME=$ANDROID_HOME"
           ndk="${ANDROID_NDK_LATEST_HOME:-}"
           if [ -z "$ndk" ] || [ ! -d "$ndk" ]; then
-            sdkmanager "ndk;26.1.10909125" > /dev/null
+            ndk=""
+            if [ -d "$ANDROID_HOME/ndk" ]; then
+              ndk=$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -1)
+            fi
+          fi
+          if [ -z "$ndk" ] || [ ! -d "$ndk" ]; then
+            yes | sdkmanager "ndk;26.1.10909125" > /dev/null
             ndk="$ANDROID_HOME/ndk/26.1.10909125"
           fi
+          echo "NDK=$ndk"
           echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ndk" >> "$GITHUB_ENV"
 
       - name: Bind Go to Android
         run: |
