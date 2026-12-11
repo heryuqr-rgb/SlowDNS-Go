@@ -1,0 +1,73 @@
+name: android
+
+on:
+  push:
+    paths:
+      - "android/**"
+      - "mobile/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "stable"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Android NDK
+        run: |
+          set -euo pipefail
+          ndk="${ANDROID_NDK_LATEST_HOME:-}"
+          if [ -z "$ndk" ] || [ ! -d "$ndk" ]; then
+            sdkmanager "ndk;26.1.10909125" > /dev/null
+            ndk="$ANDROID_HOME/ndk/26.1.10909125"
+          fi
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+
+      - name: Bind Go to Android
+        run: |
+          set -euo pipefail
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          go install golang.org/x/mobile/cmd/gobind@latest
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          mkdir -p android/app/libs
+          gomobile bind -target=android/arm64,android/arm,android/amd64 -androidapi 21 -javapkg=io.github.heryuqr.slowdns -o android/app/libs/slowdns.aar ./mobile
+          unzip -l android/app/libs/slowdns.aar | head -30
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Build APK
+        run: |
+          set -euo pipefail
+          cd android
+          gradle --no-daemon assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: slowdns-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Attach APK to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release view v1.0.0 > /dev/null 2>&1 || gh release create v1.0.0 --title "SlowDNS Go v1.0.0" --notes "Android APK and command line binaries."
+          gh release upload v1.0.0 android/app/build/outputs/apk/debug/app-debug.apk#slowdns-android.apk --clobber

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SlowDNS</string>
+    <string name="resolver_label">Server address (IP:port)</string>
+    <string name="resolver_hint">203.0.113.10:53</string>
+    <string name="zone_label">Tunnel zone</string>
+    <string name="zone_hint">t.example.com</string>
+    <string name="password_label">Password</string>
+    <string name="password_hint">shared password</string>
+    <string name="listen_label">Local SOCKS5 port</string>
+    <string name="listen_hint">127.0.0.1:1080</string>
+    <string name="start">Start</string>
+    <string name="stop">Stop</string>
+    <string name="status_stopped">Stopped</string>
+    <string name="status_running">Running. SOCKS5 on %1$s</string>
+    <string name="hint_socks">Point apps at SOCKS5 127.0.0.1:1080, no login. The server decides the target service.</string>
+    <string name="notification_title">SlowDNS tunnel</string>
+    <string name="notification_text">SOCKS5 proxy is running</string>
+    <string name="error_fields">Server address, zone and password are required.</string>
+</resources>

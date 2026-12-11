@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SlowDNS</string>
+    <string name="resolver_label">Alamat server (IP:port)</string>
+    <string name="resolver_hint">203.0.113.10:53</string>
+    <string name="zone_label">Zone tunnel</string>
+    <string name="zone_hint">t.example.com</string>
+    <string name="password_label">Kata sandi</string>
+    <string name="password_hint">kata sandi bersama</string>
+    <string name="listen_label">Port SOCKS5 lokal</string>
+    <string name="listen_hint">127.0.0.1:1080</string>
+    <string name="start">Mulai</string>
+    <string name="stop">Stop</string>
+    <string name="status_stopped">Berhenti</string>
+    <string name="status_running">Jalan. SOCKS5 di %1$s</string>
+    <string name="hint_socks">Atur aplikasi ke SOCKS5 127.0.0.1:1080, tanpa login. Layanan tujuan ditentukan server.</string>
+    <string name="notification_title">Tunnel SlowDNS</string>
+    <string name="notification_text">Proxy SOCKS5 sedang jalan</string>
+    <string name="error_fields">Alamat server, zone dan kata sandi wajib diisi.</string>
+</resources>
