@@ -24,7 +24,7 @@ func main() {
 	flag.Usage = func() {
 		lang := i18n.Parse(*langFlag)
 		fmt.Fprintln(os.Stderr, lang.T("Pakai:", "Usage:"))
-		fmt.Fprintln(os.Stderr, "  slowdns-client -resolver 1.2.3.4:53 -zone t.example.com -password rahasia \\\\")
+		fmt.Fprintln(os.Stderr, "  slowdns-client -resolver 1.2.3.4:53 -zone t.example.com -password rahasia \\")
 		fmt.Fprintln(os.Stderr, "      [-socks 127.0.0.1:1080 | -forward 127.0.0.1:2222]")
 		fmt.Fprintln(os.Stderr)
 		fmt.Fprintln(os.Stderr, lang.T("Opsi:", "Flags:"))
