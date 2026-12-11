@@ -80,5 +80,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          cp android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/debug/slowdns-android.apk
           gh release view v1.0.0 > /dev/null 2>&1 || gh release create v1.0.0 --title "SlowDNS Go v1.0.0" --notes "Android APK and command line binaries."
-          gh release upload v1.0.0 android/app/build/outputs/apk/debug/app-debug.apk#slowdns-android.apk --clobber
+          gh release upload v1.0.0 android/app/build/outputs/apk/debug/slowdns-android.apk --clobber
+          gh release delete-asset v1.0.0 app-debug.apk --yes || true
