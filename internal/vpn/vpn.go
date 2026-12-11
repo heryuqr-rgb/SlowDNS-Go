@@ -79,7 +79,7 @@ func Start(cfg Config) (*Device, error) {
 		logf:  cfg.Tunnel.Logf,
 		conns: make(map[net.Conn]struct{}),
 	}
-	nickID := s.NextNICID()
+	nicID := s.NextNICID()
 
 	// Install the transport handlers before the NIC starts to pass packets.
 	tcpFwd := tcp.NewForwarder(s, 0, 1024, d.handleTCP)
@@ -87,16 +87,16 @@ func Start(cfg Config) (*Device, error) {
 	udpFwd := udp.NewForwarder(s, d.handleUDP)
 	s.SetTransportProtocolHandler(udp.ProtocolNumber, udpFwd.HandlePacket)
 
-	if err := s.CreateNIC(nickID, linkEP); err != nil {
+	if err := s.CreateNIC(nicID, linkEP); err != nil {
 		return nil, errors.New("vpn: create NIC: " + err.String())
 	}
-	s.SetPromiscuousMode(nickID, true)
-	s.SetSpoofing(nickID, true)
-	s.SetRouteTable([]tcpip.Route{{Destination: header.IPv4EmptySubnet, NIC: nickID}})
+	s.SetPromiscuousMode(nicID, true)
+	s.SetSpoofing(nicID, true)
+	s.SetRouteTable([]tcpip.Route{{Destination: header.IPv4EmptySubnet, NIC: nicID}})
 
 	// The app sends DNS to this address. The host side uses 10.0.0.2.
 	dnsAddr := tcpip.AddrFrom4([4]byte{10, 0, 0, 1})
-	if err := s.AddProtocolAddress(nickID, tcpip.ProtocolAddress{
+	if err := s.AddProtocolAddress(nicID, tcpip.ProtocolAddress{
 		Protocol:          ipv4.ProtocolNumber,
 		AddressWithPrefix: tcpip.AddressWithPrefix{Address: dnsAddr, PrefixLen: 32},
 	}, stack.AddressProperties{}); err != nil {
