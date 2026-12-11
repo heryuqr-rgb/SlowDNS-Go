@@ -93,13 +93,19 @@ func startEcho(t *testing.T) (string, <-chan struct{}) {
 
 func startServer(t *testing.T, target string) (*Server, ClientConfig) {
 	t.Helper()
+	return startServerWith(t, target, false)
+}
+
+func startServerWith(t *testing.T, target string, allowTargets bool) (*Server, ClientConfig) {
+	t.Helper()
 	srv, err := NewServer(Config{
-		Listen:      "127.0.0.1:0",
-		Zone:        "t.example.com",
-		Target:      target,
-		Password:    "rahasia",
-		IdleTimeout: 30 * time.Second,
-		Logf:        t.Logf,
+		Listen:       "127.0.0.1:0",
+		Zone:         "t.example.com",
+		Target:       target,
+		Password:     "rahasia",
+		AllowTargets: allowTargets,
+		IdleTimeout:  30 * time.Second,
+		Logf:         t.Logf,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -160,6 +166,44 @@ func TestEndToEnd(t *testing.T) {
 	case <-eof:
 	case <-time.After(5 * time.Second):
 		t.Fatal("server side did not see the close")
+	}
+}
+
+func TestRemoteTarget(t *testing.T) {
+	fallback, _ := startEcho(t)
+	other, _ := startEcho(t)
+	_, cfg := startServerWith(t, fallback, true)
+	cfg.Target = other
+
+	c, err := Dial(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+
+	msg := []byte("remote target")
+	if _, err := c.Write(msg); err != nil {
+		t.Fatal(err)
+	}
+	c.SetReadDeadline(time.Now().Add(10 * time.Second))
+	got := make([]byte, len(msg))
+	if _, err := io.ReadFull(c, got); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, msg) {
+		t.Fatalf("echo mismatch: %q", got)
+	}
+}
+
+func TestRemoteTargetDisabled(t *testing.T) {
+	fallback, _ := startEcho(t)
+	other, _ := startEcho(t)
+	_, cfg := startServerWith(t, fallback, false)
+	cfg.Target = other
+	cfg.Timeout = 500 * time.Millisecond
+	if c, err := Dial(cfg); err == nil {
+		c.Close()
+		t.Fatal("server accepted a remote target while targets are disabled")
 	}
 }
 
