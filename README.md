@@ -118,3 +118,5 @@ go test ./...
 
 `TestEndToEnd` menjalankan server DNS di `127.0.0.1:0`, echo TCP lokal, lalu
 menguji kirim/terima 1 KB dan penutupan sesi lewat tunnel.
+`TestSSHLoginPassword` dan `TestSSHLoginPrivateKey` login ke SSH server lokal
+lewat tunnel, lalu menguji satu koneksi TCP yang diteruskan.
