@@ -34,23 +34,26 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          # name            GOOS    GOARCH  GOARM  file suffix
+          # asset name     GOOS    GOARCH  GOARM
           targets="
-          android-arm64     linux   arm64   -      -arm64
-          android-arm-v7    linux   arm     7      -arm-v7
-          linux-amd64       linux   amd64   -      -amd64
-          linux-arm64       linux   arm64   -      -arm64
-          windows-amd64     windows amd64   -      -amd64.exe
-          darwin-amd64      darwin  amd64   -      -amd64
-          darwin-arm64      darwin  arm64   -      -arm64
+          android-arm64   linux   arm64   -
+          android-arm-v7  linux   arm     7
+          linux-amd64     linux   amd64   -
+          linux-arm64     linux   arm64   -
+          windows-amd64   windows amd64   -
+          darwin-amd64    darwin  amd64   -
+          darwin-arm64    darwin  arm64   -
           "
-          while read -r name os arch goarm suffix; do
+          while read -r name os arch goarm; do
             [ -z "$name" ] && continue
             export CGO_ENABLED=0 GOOS="$os" GOARCH="$arch"
             if [ "$goarm" != "-" ]; then export GOARM="$goarm"; else unset GOARM || true; fi
-            go build -trimpath -ldflags="-s -w" -o "dist/slowdns-server-$name$suffix" ./cmd/slowdns-server
-            go build -trimpath -ldflags="-s -w" -o "dist/slowdns-client-$name$suffix" ./cmd/slowdns-client
+            ext=""
+            [ "$os" = "windows" ] && ext=".exe"
+            go build -trimpath -ldflags="-s -w" -o "dist/slowdns-server-$name$ext" ./cmd/slowdns-server
+            go build -trimpath -ldflags="-s -w" -o "dist/slowdns-client-$name$ext" ./cmd/slowdns-client
           done <<< "$targets"
+          file dist/* || true
           (cd dist && sha256sum * > SHA256SUMS.txt)
           ls -l dist
 
