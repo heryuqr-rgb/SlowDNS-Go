@@ -43,15 +43,23 @@ Client, mode SOCKS5:
 
 ### Mode VPN (aplikasi Android)
 
-APK `slowdns-android.apk` membuka VPN, bukan proxy. Isi alamat server, zone,
-dan kata sandi, lalu tekan SAMBUNG. Android meminta izin VPN sekali.
+APK `slowdns-android.apk` membuka VPN, bukan proxy. Isi kolom server, zone,
+username SSH, kata sandi, port SSH, dan pubkey (opsional), lalu tekan SAMBUNG.
+Android meminta izin VPN sekali.
 
-- Semua TCP dari HP dibawa tunnel ke server, lalu server menghubungi alamat
-tujuan aslinya. Karena itu server harus dijalankan dengan `-allow-targets`.
-- DNS aplikasi masuk ke `10.0.0.1`, lalu dikirim lewat tunnel ke resolver TCP
+- Aplikasi membuka satu sesi SSH ke `username@host-server:port-ssh` lewat
+  tunnel. Host SSH diambil dari kolom server, port dari kolom port SSH
+  (default 22). Setelah login, semua koneksi HP memakai kanal SSH itu.
+- Server harus dijalankan dengan `-allow-targets`, karena aplikasi meminta
+  target `host:22` dan alamat tujuan asli tiap koneksi.
+- Kolom pubkey berisi private key OpenSSH. Key yang punya passphrase memakai
+  kata sandi yang sama. Key dan host key server tidak diverifikasi; host key
+  hanya dicatat di log.
+- DNS aplikasi masuk ke `10.0.0.1`, lalu dikirim lewat sesi SSH ke resolver TCP
   pilihanmu (default `1.1.1.1:53`). Isi kolom DNS dengan `host:port`.
 - UDP selain DNS belum didukung dan akan dibuang. IPv6 belum didukung.
 - Hanya ABI arm64 dan x86_64. HP 32-bit tidak didukung.
+- Handshake SSH lewat DNS lambat. Login bisa makan puluhan detik.
 - Server lama tanpa `-allow-targets` tetap membuka sesi ke `-target` saja,
   jadi mode VPN tidak jalan di server itu.
 
@@ -60,9 +68,10 @@ Dengan flag itu, client yang tahu password boleh memilih alamat tujuan; jangan
 pakai di server yang tidak kamu percaya.
 
 VPN mode: all phone TCP traffic is tunneled and the server dials the original
-destination, so the server needs `-allow-targets`. App DNS is relayed over the
-tunnel to a TCP resolver. Non-DNS UDP and IPv6 are not supported. The APK
-contains arm64 and x86_64 only.
+destination, so the server needs `-allow-targets`. The app logs in to an SSH
+server through the tunnel and carries all phone connections over that session.
+App DNS is relayed over the tunnel to a TCP resolver. Non-DNS UDP and IPv6 are
+not supported. The APK contains arm64 and x86_64 only.
 
 Opsi bahasa: `-lang id`, `-lang en`, atau `-lang both` (default).
 Language flag: `-lang id`, `-lang en`, or `-lang both` (default).

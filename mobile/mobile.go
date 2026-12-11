@@ -85,9 +85,11 @@ func Start(resolver, zone, password, listen string) error {
 	return nil
 }
 
-// StartVpn takes all device traffic from the tun descriptor and sends TCP and
-// DNS over the tunnel. dns is the TCP resolver used for app DNS queries.
-func StartVpn(tunFd, mtu int, resolver, zone, password, dns string) error {
+// StartVpn takes all device traffic from the tun descriptor, logs in to the
+// SSH server through the tunnel, and sends TCP and DNS over that SSH session.
+// dns is the TCP resolver used for app DNS queries. sshPort is the SSH port on
+// the server host; zero means 22. An empty username keeps the old raw mode.
+func StartVpn(tunFd, mtu int, resolver, zone, password, dns, username, privateKey string, sshPort int) error {
 	if resolver == "" || zone == "" || password == "" {
 		syscall.Close(tunFd)
 		return errors.New("resolver, zone and password are required")
@@ -103,11 +105,25 @@ func StartVpn(tunFd, mtu int, resolver, zone, password, dns string) error {
 	}
 	mu.Unlock()
 
+	if sshPort <= 0 {
+		sshPort = 22
+	}
+	serverHost, _, err := net.SplitHostPort(resolver)
+	if err != nil {
+		syscall.Close(tunFd)
+		return errors.New("resolver must be host:port")
+	}
 	cfg := vpn.Config{
 		TunFD:  tunFd,
 		MTU:    mtu,
 		DNS:    dns,
 		Tunnel: tunnelConfig(resolver, zone, password),
+		SSH: vpn.SSHConfig{
+			Addr:       net.JoinHostPort(serverHost, fmt.Sprint(sshPort)),
+			User:       username,
+			Password:   password,
+			PrivateKey: privateKey,
+		},
 	}
 	d, err := vpn.Start(cfg)
 	if err != nil {
@@ -118,7 +134,11 @@ func StartVpn(tunFd, mtu int, resolver, zone, password, dns string) error {
 	mu.Lock()
 	device = d
 	mu.Unlock()
-	logf("VPN up: server %s, zone %s, DNS %s", resolver, zone, dns)
+	if username != "" {
+		logf("VPN up: server %s, zone %s, SSH %s@%s, DNS %s", resolver, zone, username, cfg.SSH.Addr, dns)
+	} else {
+		logf("VPN up: server %s, zone %s, DNS %s", resolver, zone, dns)
+	}
 	return nil
 }
 
@@ -157,7 +177,7 @@ func Log() string {
 }
 
 // Version returns the client version.
-func Version() string { return "1.2.0" }
+func Version() string { return "1.3.0" }
 
 // Running reports whether the proxy or the VPN is open.
 func Running() bool {
