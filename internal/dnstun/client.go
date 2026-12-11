@@ -21,6 +21,9 @@ type ClientConfig struct {
 	Zone string
 	// Password must match the server password.
 	Password string
+	// Target is the host:port the server must dial. Empty means the server
+	// uses its configured target. The server must allow remote targets.
+	Target string
 	// Timeout is the wait for one DNS answer.
 	Timeout time.Duration
 	// PollInterval is how long an idle client waits before polling.
@@ -95,7 +98,7 @@ func Dial(cfg ClientConfig) (*Conn, error) {
 	}
 	var lastErr error
 	for i := 0; i < 3; i++ {
-		resp, err := c.round(TypeSyn, nil)
+		resp, err := c.round(TypeSyn, []byte(cfg.Target))
 		if err != nil {
 			lastErr = err
 			continue
