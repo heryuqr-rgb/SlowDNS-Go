@@ -1,0 +1,85 @@
+# SlowDNS
+
+Tunnel TCP di atas DNS. Satu server DNS kecil dan satu client yang membuka
+SOCKS5 atau port lokal. Dipakai untuk melewati jaringan yang hanya mengizinkan
+port 53.
+
+TCP tunnel over DNS. One small DNS server and one client that opens a SOCKS5
+proxy or a local port. Use it on networks that only allow port 53.
+
+## Struktur / Layout
+
+```
+cmd/slowdns-server   DNS server + forwarder ke layanan TCP di VPS
+cmd/slowdns-client   client: SOCKS5 atau port forward lokal
+internal/dnstun      protokol, kripto, server, client, SOCKS5
+internal/i18n        pesan CLI dua bahasa / bilingual CLI messages
+```
+
+## Cara pakai / Usage
+
+Server (butuh port UDP 53 terbuka dan domain yang NS-nya menunjuk ke VPS):
+
+```
+go build ./...
+./slowdns-server -zone t.example.com -password rahasia -target 127.0.0.1:22
+```
+
+Client, mode port forward (cocok untuk akun SSH di server SlowDNS):
+
+```
+./slowdns-client -resolver 203.0.113.5:53 -zone t.example.com -password rahasia \
+    -forward 127.0.0.1:2222
+ssh -p 2222 user@127.0.0.1
+```
+
+Client, mode SOCKS5:
+
+```
+./slowdns-client -resolver 203.0.113.5:53 -zone t.example.com -password rahasia \
+    -socks 127.0.0.1:1080
+```
+
+Opsi bahasa: `-lang id`, `-lang en`, atau `-lang both` (default).
+Language flag: `-lang id`, `-lang en`, or `-lang both` (default).
+
+### Memakai server SlowDNS orang lain / Using an existing SlowDNS account
+
+Akun SSH SlowDNS memberi kamu tiga hal: host/NS server, zone, dan password.
+Masukkan ketiganya ke client di atas. Client tidak perlu tahu layanan tujuan:
+server yang menentukan target (biasanya SSH di `127.0.0.1:22`).
+Minta juga port forward yang disediakan penyedia, lalu hubungkan SSH ke port
+lokal client.
+
+## Protokol / Protocol
+
+- Query membawa data naik: `<base32(paket)>.<8 byte session id>.<zone>`, tipe TXT.
+- Jawaban TXT membawa data turun (satu potongan per jawaban, maksimal 400 byte).
+- Paket: `type(1) seq(4) ack(4) len(2) payload`, dienkripsi AES-256-CTR dengan
+  nonce per paket dan tag HMAC-SHA256 (8 byte).
+- Client mengirim satu potongan naik per round trip dan menunggu ack. Data turun
+  diambil dari jawaban. Server selalu mengirim ulang potongan yang belum di-ack,
+  jadi paket hilang pulih sendiri.
+- Sesi ditutup dengan FIN, sesi idle dibuang setelah `-idle`.
+
+## Batasan / Limits
+
+- Throughput rendah: sekitar 90 byte naik dan 400 byte turun per round trip.
+  Ini sifat DNS tunnel, bukan bug.
+- Client harus mengirim query langsung ke server (bukan lewat resolver lain),
+  dan port 53 harus terbuka. Ukuran jawaban di atas 512 byte butuh jalur UDP
+  yang bersih.
+- Enkripsi di sini adalah obfuscation + integritas, bukan pengganti TLS.
+  Password lemah berarti tunnel mudah dikenali dan dibuka.
+- Hanya TCP yang diteruskan. DNS over TCP dan IPv6 belum ditangani.
+- Server menerima semua sesi yang password-nya benar; tidak ada pembatasan user.
+
+## Tes / Tests
+
+```
+go vet ./...
+go test ./...
+```
+
+`TestEndToEnd` menjalankan server DNS di `127.0.0.1:0`, echo TCP lokal, lalu
+menguji kirim/terima 1 KB dan penutupan sesi lewat tunnel.
