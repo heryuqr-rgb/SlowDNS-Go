@@ -151,7 +151,7 @@ public class MainActivity extends Activity {
         stopButton.setEnabled(running);
         String log;
         try {
-            log = Mobile.Log();
+            log = Mobile.log();
         } catch (Throwable t) {
             log = t.toString();
         }

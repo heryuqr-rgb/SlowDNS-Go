@@ -28,7 +28,7 @@ public class TunnelService extends Service {
 
     public static boolean isRunning() {
         try {
-            return Mobile.Running();
+            return Mobile.running();
         } catch (Throwable t) {
             return false;
         }
@@ -61,7 +61,7 @@ public class TunnelService extends Service {
 
         startForeground(NOTIFICATION_ID, buildNotification());
         try {
-            Mobile.Start(resolver, zone, password, listen);
+            Mobile.start(resolver, zone, password, listen);
             listenAddr = listen;
             lastError = null;
         } catch (Exception e) {
@@ -74,7 +74,7 @@ public class TunnelService extends Service {
 
     private void stopTunnel() {
         try {
-            Mobile.Stop();
+            Mobile.stop();
         } catch (Throwable ignored) {
         }
         listenAddr = "";
@@ -85,7 +85,7 @@ public class TunnelService extends Service {
     @Override
     public void onDestroy() {
         try {
-            Mobile.Stop();
+            Mobile.stop();
         } catch (Throwable ignored) {
         }
         super.onDestroy();
