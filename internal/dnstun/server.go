@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"net"
+	"strings"
 	"sync"
 	"time"
 )
@@ -18,6 +19,9 @@ type Config struct {
 	Target string
 	// Password must match the client password.
 	Password string
+	// AllowTargets lets a client choose the target host:port in its first
+	// packet. Without it every session goes to Target.
+	AllowTargets bool
 	// IdleTimeout drops sessions without traffic. Zero means 60s.
 	IdleTimeout time.Duration
 	// Logf receives log lines. It may be nil.
@@ -163,13 +167,18 @@ func (s *Server) handle(pkt []byte, addr *net.UDPAddr) {
 	switch {
 	case f.Type == TypeSyn:
 		if sess == nil {
-			sess, err = s.newSession(sid)
+			target, err := s.sessionTarget(f.Payload)
 			if err != nil {
-				s.cfg.Logf("session %x: dial %s: %v", sid, s.cfg.Target, err)
 				resp = frame{Type: TypeError, Payload: []byte(err.Error())}
 				break
 			}
-			s.cfg.Logf("session %x opened to %s", sid, s.cfg.Target)
+			sess, err = s.newSession(sid, target)
+			if err != nil {
+				s.cfg.Logf("session %x: dial %s: %v", sid, target, err)
+				resp = frame{Type: TypeError, Payload: []byte(err.Error())}
+				break
+			}
+			s.cfg.Logf("session %x opened to %s", sid, target)
 		}
 		resp = frame{Type: TypeSynAck}
 	case sess == nil:
@@ -196,8 +205,27 @@ func (s *Server) nextNonce() uint32 {
 	return s.nonce
 }
 
-func (s *Server) newSession(sid [8]byte) (*session, error) {
-	conn, err := net.DialTimeout("tcp", s.cfg.Target, 10*time.Second)
+// sessionTarget returns the destination the client asked for, or the
+// configured target when the client did not ask for one.
+func (s *Server) sessionTarget(payload []byte) (string, error) {
+	if len(payload) == 0 {
+		return s.cfg.Target, nil
+	}
+	target := strings.TrimSpace(string(payload))
+	if !s.cfg.AllowTargets {
+		return "", errors.New("remote targets are disabled on this server")
+	}
+	if len(target) > 255 {
+		return "", errors.New("target is too long")
+	}
+	if _, _, err := net.SplitHostPort(target); err != nil {
+		return "", errors.New("target must be host:port")
+	}
+	return target, nil
+}
+
+func (s *Server) newSession(sid [8]byte, target string) (*session, error) {
+	conn, err := net.DialTimeout("tcp", target, 10*time.Second)
 	if err != nil {
 		return nil, err
 	}
