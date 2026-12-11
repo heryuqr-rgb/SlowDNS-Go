@@ -18,7 +18,10 @@ public class TunnelService extends VpnService {
     public static final String ACTION_STOP = "io.github.heryuqr.slowdns.STOP";
     public static final String EXTRA_RESOLVER = "resolver";
     public static final String EXTRA_ZONE = "zone";
+    public static final String EXTRA_USERNAME = "username";
     public static final String EXTRA_PASSWORD = "password";
+    public static final String EXTRA_SSH_PORT = "ssh_port";
+    public static final String EXTRA_PUBKEY = "pubkey";
     public static final String EXTRA_DNS = "dns";
 
     private static final String TAG = "SlowDNS";
@@ -29,6 +32,7 @@ public class TunnelService extends VpnService {
     private static final String TUN_DNS = "10.0.0.1";
 
     public static volatile String dnsTarget = "";
+    public static volatile String sshTarget = "";
     public static volatile String lastError = null;
 
     private boolean tunnelStarted = false;
@@ -51,19 +55,39 @@ public class TunnelService extends VpnService {
 
         String resolver = intent == null ? null : intent.getStringExtra(EXTRA_RESOLVER);
         String zone = intent == null ? null : intent.getStringExtra(EXTRA_ZONE);
+        String username = intent == null ? null : intent.getStringExtra(EXTRA_USERNAME);
         String password = intent == null ? null : intent.getStringExtra(EXTRA_PASSWORD);
+        String sshPortText = intent == null ? null : intent.getStringExtra(EXTRA_SSH_PORT);
+        String pubkey = intent == null ? null : intent.getStringExtra(EXTRA_PUBKEY);
         String dns = intent == null ? null : intent.getStringExtra(EXTRA_DNS);
         if (dns == null || dns.isEmpty()) {
             dns = "1.1.1.1:53";
         }
-        if (resolver == null || zone == null || password == null) {
+        if (resolver == null || zone == null || password == null
+                || username == null || username.isEmpty()) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        if (pubkey == null) {
+            pubkey = "";
+        }
+        int sshPort = 22;
+        try {
+            if (sshPortText != null && !sshPortText.isEmpty()) {
+                sshPort = Integer.parseInt(sshPortText);
+            }
+        } catch (NumberFormatException ex) {
+            sshPort = 0;
+        }
+        if (sshPort < 1 || sshPort > 65535) {
+            lastError = getString(R.string.error_ssh_port);
             stopSelf();
             return START_NOT_STICKY;
         }
 
         startForeground(NOTIFICATION_ID, buildNotification());
         try {
-            startTunnel(resolver, zone, password, dns);
+            startTunnel(resolver, zone, password, dns, username, sshPort, pubkey);
             tunnelStarted = true;
             lastError = null;
         } catch (Throwable t) {
@@ -73,7 +97,8 @@ public class TunnelService extends VpnService {
         return START_NOT_STICKY;
     }
 
-    private void startTunnel(String resolver, String zone, String password, String dns) throws Exception {
+    private void startTunnel(String resolver, String zone, String password, String dns,
+                             String username, int sshPort, String pubkey) throws Exception {
         Builder builder = new Builder();
         builder.setSession("SlowDNS");
         builder.setMtu(MTU);
@@ -97,7 +122,7 @@ public class TunnelService extends VpnService {
         }
         int fd = pfd.detachFd();
         try {
-            Mobile.startVpn(fd, MTU, resolver, zone, password, dns);
+            Mobile.startVpn(fd, MTU, resolver, zone, password, dns, username, pubkey, sshPort);
         } catch (Exception e) {
             try {
                 pfd.close();
@@ -106,6 +131,7 @@ public class TunnelService extends VpnService {
             throw e;
         }
         dnsTarget = dns;
+        sshTarget = username + "@" + resolver;
     }
 
     private void shutdown() {
@@ -114,6 +140,7 @@ public class TunnelService extends VpnService {
         } catch (Throwable ignored) {
         }
         dnsTarget = "";
+        sshTarget = "";
         tunnelStarted = false;
         stopForeground(true);
         stopSelf();

@@ -7,8 +7,14 @@
     <string name="server_hint">203.0.113.10:53</string>
     <string name="zone_label">Zone terowongan</string>
     <string name="zone_hint">t.example.com</string>
-    <string name="password_label">Kata sandi</string>
+    <string name="username_label">Username SSH</string>
+    <string name="username_hint">root</string>
+    <string name="password_label">Kata sandi (SSH dan terowongan)</string>
     <string name="password_hint">kata sandi bersama</string>
+    <string name="ssh_port_label">Port SSH di server</string>
+    <string name="ssh_port_hint">22</string>
+    <string name="pubkey_label">Pubkey: private key, opsional</string>
+    <string name="pubkey_hint">-----BEGIN OPENSSH PRIVATE KEY-----</string>
     <string name="dns_label">Resolver DNS lewat terowongan (host:port)</string>
     <string name="dns_hint">1.1.1.1:53</string>
     <string name="status_label">STATUS</string>
@@ -16,10 +22,12 @@
     <string name="connect">SAMBUNG</string>
     <string name="disconnect">PUTUS</string>
     <string name="status_stopped">Belum tersambung</string>
-    <string name="status_running">Tersambung. Semua trafik lewat terowongan. DNS %1$s</string>
+    <string name="status_running">Tersambung: SSH %1$s. Semua trafik lewat terowongan.</string>
     <string name="footer">Paket lewat DNS. Lambat dari sananya.</string>
     <string name="notification_title">Terowongan SlowDNS</string>
     <string name="notification_text">VPN aktif. Semua trafik lewat terowongan.</string>
-    <string name="error_fields">Alamat server, zone dan kata sandi wajib diisi.</string>
+    <string name="error_fields">Alamat server, zone dan username SSH wajib diisi.</string>
+    <string name="error_auth">Isi kata sandi SSH atau private key.</string>
+    <string name="error_ssh_port">Port SSH harus angka 1 sampai 65535.</string>
     <string name="error_vpn_permission">Izin VPN diperlukan untuk menyambung.</string>
 </resources>

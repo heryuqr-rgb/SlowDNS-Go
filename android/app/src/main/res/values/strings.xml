@@ -7,8 +7,14 @@
     <string name="server_hint">203.0.113.10:53</string>
     <string name="zone_label">Tunnel zone</string>
     <string name="zone_hint">t.example.com</string>
-    <string name="password_label">Password</string>
+    <string name="username_label">SSH username</string>
+    <string name="username_hint">root</string>
+    <string name="password_label">Password (SSH and tunnel)</string>
     <string name="password_hint">shared password</string>
+    <string name="ssh_port_label">SSH port on the server</string>
+    <string name="ssh_port_hint">22</string>
+    <string name="pubkey_label">Pubkey: private key, optional</string>
+    <string name="pubkey_hint">-----BEGIN OPENSSH PRIVATE KEY-----</string>
     <string name="dns_label">DNS resolver over tunnel (host:port)</string>
     <string name="dns_hint">1.1.1.1:53</string>
     <string name="status_label">STATUS</string>
@@ -16,10 +22,12 @@
     <string name="connect">CONNECT</string>
     <string name="disconnect">DISCONNECT</string>
     <string name="status_stopped">Not connected</string>
-    <string name="status_running">Connected. All traffic uses the tunnel. DNS %1$s</string>
+    <string name="status_running">Connected: SSH %1$s. All traffic uses the tunnel.</string>
     <string name="footer">Packets go through DNS. Slow by nature.</string>
     <string name="notification_title">SlowDNS tunnel</string>
     <string name="notification_text">VPN is active. All traffic uses the tunnel.</string>
-    <string name="error_fields">Server address, zone and password are required.</string>
+    <string name="error_fields">Server address, zone and SSH username are required.</string>
+    <string name="error_auth">Enter the SSH password or a private key.</string>
+    <string name="error_ssh_port">SSH port must be a number from 1 to 65535.</string>
     <string name="error_vpn_permission">VPN permission is required to connect.</string>
 </resources>

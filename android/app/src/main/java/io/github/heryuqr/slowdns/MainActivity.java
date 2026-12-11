@@ -21,7 +21,10 @@ public class MainActivity extends Activity {
 
     private EditText serverInput;
     private EditText zoneInput;
+    private EditText usernameInput;
     private EditText passwordInput;
+    private EditText sshPortInput;
+    private EditText pubkeyInput;
     private EditText dnsInput;
     private TextView statusView;
     private TextView logView;
@@ -43,7 +46,10 @@ public class MainActivity extends Activity {
 
         serverInput = findViewById(R.id.server);
         zoneInput = findViewById(R.id.zone);
+        usernameInput = findViewById(R.id.username);
         passwordInput = findViewById(R.id.password);
+        sshPortInput = findViewById(R.id.ssh_port);
+        pubkeyInput = findViewById(R.id.pubkey);
         dnsInput = findViewById(R.id.dns);
         statusView = findViewById(R.id.status);
         logView = findViewById(R.id.log);
@@ -54,7 +60,10 @@ public class MainActivity extends Activity {
         SharedPreferences p = getPreferences(MODE_PRIVATE);
         serverInput.setText(p.getString("resolver", ""));
         zoneInput.setText(p.getString("zone", ""));
+        usernameInput.setText(p.getString("username", ""));
         passwordInput.setText(p.getString("password", ""));
+        sshPortInput.setText(p.getString("ssh_port", "22"));
+        pubkeyInput.setText(p.getString("pubkey", ""));
         dnsInput.setText(p.getString("dns", "1.1.1.1:53"));
 
         connectButton.setOnClickListener(new View.OnClickListener() {
@@ -86,10 +95,31 @@ public class MainActivity extends Activity {
     private void requestStart() {
         String server = serverInput.getText().toString().trim();
         String zone = zoneInput.getText().toString().trim();
+        String username = usernameInput.getText().toString().trim();
         String password = passwordInput.getText().toString();
+        String sshPort = sshPortInput.getText().toString().trim();
+        String pubkey = pubkeyInput.getText().toString().trim();
         String dns = dnsInput.getText().toString().trim();
-        if (server.isEmpty() || zone.isEmpty() || password.isEmpty()) {
+        if (server.isEmpty() || zone.isEmpty() || username.isEmpty()) {
             Toast.makeText(this, R.string.error_fields, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (password.isEmpty() && pubkey.isEmpty()) {
+            Toast.makeText(this, R.string.error_auth, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (sshPort.isEmpty()) {
+            sshPort = "22";
+            sshPortInput.setText(sshPort);
+        }
+        int sshPortNumber;
+        try {
+            sshPortNumber = Integer.parseInt(sshPort);
+        } catch (NumberFormatException ex) {
+            sshPortNumber = 0;
+        }
+        if (sshPortNumber < 1 || sshPortNumber > 65535) {
+            Toast.makeText(this, R.string.error_ssh_port, Toast.LENGTH_LONG).show();
             return;
         }
         if (dns.isEmpty()) {
@@ -108,7 +138,10 @@ public class MainActivity extends Activity {
         SharedPreferences.Editor e = getPreferences(MODE_PRIVATE).edit();
         e.putString("resolver", server);
         e.putString("zone", zone);
+        e.putString("username", username);
         e.putString("password", password);
+        e.putString("ssh_port", sshPort);
+        e.putString("pubkey", pubkey);
         e.putString("dns", dns);
         e.apply();
 
@@ -139,7 +172,10 @@ public class MainActivity extends Activity {
         i.setAction(TunnelService.ACTION_START);
         i.putExtra(TunnelService.EXTRA_RESOLVER, p.getString("resolver", ""));
         i.putExtra(TunnelService.EXTRA_ZONE, p.getString("zone", ""));
+        i.putExtra(TunnelService.EXTRA_USERNAME, p.getString("username", ""));
         i.putExtra(TunnelService.EXTRA_PASSWORD, p.getString("password", ""));
+        i.putExtra(TunnelService.EXTRA_SSH_PORT, p.getString("ssh_port", "22"));
+        i.putExtra(TunnelService.EXTRA_PUBKEY, p.getString("pubkey", ""));
         i.putExtra(TunnelService.EXTRA_DNS, p.getString("dns", "1.1.1.1:53"));
         startServiceCompat(i);
         handler.postDelayed(new Runnable() {
@@ -173,7 +209,7 @@ public class MainActivity extends Activity {
     private void refresh() {
         boolean running = TunnelService.isRunning();
         if (running) {
-            statusView.setText(getString(R.string.status_running, TunnelService.dnsTarget));
+            statusView.setText(getString(R.string.status_running, TunnelService.sshTarget));
             connectButton.setBackgroundResource(R.drawable.button_stop);
             ((TextView) connectButton).setText(R.string.disconnect);
         } else {
