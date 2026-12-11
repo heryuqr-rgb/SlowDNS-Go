@@ -1,11 +1,12 @@
 # SlowDNS
 
-Tunnel TCP di atas DNS. Satu server DNS kecil dan satu client yang membuka
-SOCKS5 atau port lokal. Dipakai untuk melewati jaringan yang hanya mengizinkan
-port 53.
+Tunnel TCP di atas DNS. Satu server DNS kecil, satu client baris perintah, dan
+satu aplikasi Android dengan VpnService: semua trafik HP lewat tunnel tanpa
+setting proxy. Dipakai untuk melewati jaringan yang hanya mengizinkan port 53.
 
-TCP tunnel over DNS. One small DNS server and one client that opens a SOCKS5
-proxy or a local port. Use it on networks that only allow port 53.
+TCP tunnel over DNS. One small DNS server, one command line client, and one
+Android app with VpnService: all phone traffic uses the tunnel with no proxy
+settings. Use it on networks that only allow port 53.
 
 ## Struktur / Layout
 
@@ -14,6 +15,8 @@ cmd/slowdns-server   DNS server + forwarder ke layanan TCP di VPS
 cmd/slowdns-client   client: SOCKS5 atau port forward lokal
 internal/dnstun      protokol, kripto, server, client, SOCKS5
 internal/i18n        pesan CLI dua bahasa / bilingual CLI messages
+internal/vpn         tun ke tunnel untuk VpnService Android
+android              aplikasi Android (VpnService, tanpa setting proxy)
 ```
 
 ## Cara pakai / Usage
@@ -28,17 +31,38 @@ go build ./...
 Client, mode port forward (cocok untuk akun SSH di server SlowDNS):
 
 ```
-./slowdns-client -resolver 203.0.113.5:53 -zone t.example.com -password rahasia \
-    -forward 127.0.0.1:2222
+./slowdns-client -resolver 203.0.113.5:53 -zone t.example.com -password rahasia -forward 127.0.0.1:2222
 ssh -p 2222 user@127.0.0.1
 ```
 
 Client, mode SOCKS5:
 
 ```
-./slowdns-client -resolver 203.0.113.5:53 -zone t.example.com -password rahasia \
-    -socks 127.0.0.1:1080
+./slowdns-client -resolver 203.0.113.5:53 -zone t.example.com -password rahasia -socks 127.0.0.1:1080
 ```
+
+### Mode VPN (aplikasi Android)
+
+APK `slowdns-android.apk` membuka VPN, bukan proxy. Isi alamat server, zone,
+dan kata sandi, lalu tekan SAMBUNG. Android meminta izin VPN sekali.
+
+- Semua TCP dari HP dibawa tunnel ke server, lalu server menghubungi alamat
+tujuan aslinya. Karena itu server harus dijalankan dengan `-allow-targets`.
+- DNS aplikasi masuk ke `10.0.0.1`, lalu dikirim lewat tunnel ke resolver TCP
+  pilihanmu (default `1.1.1.1:53`). Isi kolom DNS dengan `host:port`.
+- UDP selain DNS belum didukung dan akan dibuang. IPv6 belum didukung.
+- Hanya ABI arm64 dan x86_64. HP 32-bit tidak didukung.
+- Server lama tanpa `-allow-targets` tetap membuka sesi ke `-target` saja,
+  jadi mode VPN tidak jalan di server itu.
+
+Tanpa `-allow-targets`, semua sesi tetap menuju `-target` (perilaku lama).
+Dengan flag itu, client yang tahu password boleh memilih alamat tujuan; jangan
+pakai di server yang tidak kamu percaya.
+
+VPN mode: all phone TCP traffic is tunneled and the server dials the original
+destination, so the server needs `-allow-targets`. App DNS is relayed over the
+tunnel to a TCP resolver. Non-DNS UDP and IPv6 are not supported. The APK
+contains arm64 and x86_64 only.
 
 Opsi bahasa: `-lang id`, `-lang en`, atau `-lang both` (default).
 Language flag: `-lang id`, `-lang en`, or `-lang both` (default).
@@ -71,8 +95,10 @@ lokal client.
   yang bersih.
 - Enkripsi di sini adalah obfuscation + integritas, bukan pengganti TLS.
   Password lemah berarti tunnel mudah dikenali dan dibuka.
-- Hanya TCP yang diteruskan. DNS over TCP dan IPv6 belum ditangani.
+- Hanya TCP yang diteruskan. IPv6 dan UDP selain DNS belum ditangani.
 - Server menerima semua sesi yang password-nya benar; tidak ada pembatasan user.
+  Dengan `-allow-targets`, server itu menjadi forwarder TCP terbuka bagi siapa
+  pun yang tahu password.
 
 ## Tes / Tests
 
